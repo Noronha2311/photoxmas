@@ -63,6 +63,9 @@ const el = {
   attractTitle: $('attract-title'),
   attractSub: $('attract-sub'),
   attractMeta: $('attract-meta'),
+  importOpen: $('import-open'),
+  importInput: $('import-input'),
+  attractScreen: $('screen-attract'),
   attractStage: $('attract-stage'),
   attractVideo: $('attract-video'),
   start: $('start-session'),
@@ -270,6 +273,163 @@ function demoFrame(index) {
   ctx.fillText('DEMO FRAME', 800, 112);
 
   return canvas;
+}
+
+/**
+ * Turns files the operator brings from a camera into a strip.
+ *
+ * This is the path that works for a camera a browser cannot stream — a PowerShot
+ * whose photos live on an SD card, or one that has transmitted over Wi-Fi via
+ * Canon's Image Transfer. The images are read, ordered by the time they were
+ * taken (EXIF when present, file order otherwise), and fed to the same
+ * compositor the live session uses, so the strip is identical.
+ */
+async function importFromFiles(fileList) {
+  const files = [...fileList].filter((file) => file.type.startsWith('image/'));
+  if (!files.length) {
+    toast('Those files were not images. Drop JPEGs from the camera.');
+    return;
+  }
+
+  el.importOpen.disabled = true;
+  el.importOpen.querySelector('span').textContent = 'Reading photos…';
+
+  try {
+    const decoded = [];
+    for (const file of files) {
+      const bitmap = await loadImageFile(file);
+      if (bitmap) decoded.push({ file, bitmap, taken: await takenAt(file) });
+    }
+
+    if (!decoded.length) throw new Error('None of those files could be read as images.');
+
+    // Camera cards are named sequentially, so name order is shutter order; EXIF
+    // timestamps refine it when they exist.
+    decoded.sort((a, b) => {
+      if (a.taken && b.taken && a.taken !== b.taken) return a.taken - b.taken;
+      return a.file.name.localeCompare(b.file.name, undefined, { numeric: true });
+    });
+
+    const wanted = settings.shotsPerSession;
+    const chosen = decoded.length >= wanted
+      ? pickEvenly(decoded, wanted)
+      : decoded;
+
+    if (chosen.length < wanted) {
+      toast(`Only ${chosen.length} photo${chosen.length === 1 ? '' : 's'} found — the strip uses what there is.`, 5000);
+    }
+
+    const stripCanvas = composeStrip(chosen.map((item) => item.bitmap), {
+      layout: layoutById(settings.layoutId),
+      eventName: settings.eventName,
+      footerText: settings.footerText,
+      showDate: settings.showDate,
+      frame: frameById(settings.frameId),
+    });
+    const blob = await canvasToBlob(stripCanvas);
+
+    if (session?.url) URL.revokeObjectURL(session.url);
+    session = {
+      frames: chosen.map((item) => item.bitmap),
+      stripCanvas,
+      blob,
+      url: URL.createObjectURL(blob),
+      createdAt: new Date(),
+      imported: chosen.length,
+    };
+
+    el.resultStrip.src = session.url;
+    el.downloadLabel.textContent = fileName();
+    el.attractMeta.textContent =
+      `Built from ${chosen.length} photo${chosen.length === 1 ? '' : 's'} off the camera.`;
+    showScreen('result');
+  } catch (error) {
+    toast(error.message || 'Those photos could not be read.');
+  } finally {
+    el.importOpen.disabled = false;
+    el.importOpen.querySelector('span').textContent = 'Import photos from a camera';
+    if (el.importInput) el.importInput.value = '';
+  }
+}
+
+function loadImageFile(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(image);
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    image.src = url;
+  });
+}
+
+/** Reads the EXIF DateTimeOriginal from a JPEG header, without a library. */
+async function takenAt(file) {
+  try {
+    const buffer = await file.slice(0, 128 * 1024).arrayBuffer();
+    const view = new DataView(buffer);
+    if (view.getUint16(0, false) !== 0xffd8) return null;
+
+    let offset = 2;
+    while (offset < view.byteLength - 4) {
+      const marker = view.getUint16(offset, false);
+      if ((marker & 0xff00) !== 0xff00) break;
+      const size = view.getUint16(offset + 2, false);
+
+      // APP1 can be an Exif block.
+      if (marker === 0xffe1) {
+        const exifStart = offset + 4;
+        if (view.getUint32(exifStart, false) === 0x45786966) {
+          const tiff = exifStart + 6;
+          const little = view.getUint16(tiff, false) === 0x4949;
+          const read16 = (at) => view.getUint16(at, little);
+          const read32 = (at) => view.getUint32(at, little);
+          const ifd0 = tiff + read32(tiff + 4);
+          const entries = read16(ifd0);
+
+          const findTag = (dir, tag) => {
+            const count = read16(dir);
+            for (let i = 0; i < count; i += 1) {
+              const entry = dir + 2 + i * 12;
+              if (read16(entry) === tag) return entry;
+            }
+            return null;
+          };
+
+          // DateTimeOriginal lives in the Exif sub-IFD.
+          const exifPointer = findTag(ifd0, 0x8769);
+          if (!exifPointer) return null;
+          const exifDir = tiff + read32(exifPointer + 8);
+          const dateEntry = findTag(exifDir, 0x9003);
+          if (!dateEntry) return null;
+
+          const valueOffset = tiff + read32(dateEntry + 8);
+          let stamp = '';
+          for (let i = 0; i < 19; i += 1) {
+            stamp += String.fromCharCode(view.getUint8(valueOffset + i));
+          }
+          const parsed = Date.parse(stamp.replace(/:(\d\d):(\d\d)$/, ':$1:$2'));
+          return Number.isNaN(parsed) ? null : parsed;
+        }
+      }
+      offset += 2 + size;
+    }
+  } catch {
+    // A file without readable EXIF still imports; order falls back to filename.
+  }
+  return null;
+}
+
+/** Spreads the choice across the whole set rather than taking the first N. */
+function pickEvenly(items, count) {
+  if (items.length <= count) return items;
+  const step = items.length / count;
+  return Array.from({ length: count }, (_, i) => items[Math.floor(i * step)]);
 }
 
 async function takeShot() {
@@ -581,6 +741,40 @@ async function openAttractPreview() {
 
 function bind() {
   el.start.addEventListener('click', startSession);
+
+  // Import from a camera card: button, then drag-and-drop anywhere on attract.
+  el.importOpen?.addEventListener('click', () => el.importInput?.click());
+  el.importInput?.addEventListener('change', (event) => {
+    if (event.target.files?.length) importFromFiles(event.target.files);
+  });
+
+  const attract = el.attractScreen;
+  if (attract) {
+    let depth = 0;
+    const showDrop = (on) => attract.classList.toggle('is-dragging', on);
+
+    attract.addEventListener('dragenter', (event) => {
+      event.preventDefault();
+      depth += 1;
+      if (event.dataTransfer?.types?.includes('Files')) showDrop(true);
+    });
+    attract.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    });
+    attract.addEventListener('dragleave', (event) => {
+      event.preventDefault();
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) showDrop(false);
+    });
+    attract.addEventListener('drop', (event) => {
+      event.preventDefault();
+      depth = 0;
+      showDrop(false);
+      const files = event.dataTransfer?.files;
+      if (files?.length) importFromFiles(files);
+    });
+  }
   el.cancel.addEventListener('click', cancelSession);
   el.next.addEventListener('click', nextGuest);
 

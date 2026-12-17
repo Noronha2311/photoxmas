@@ -883,3 +883,65 @@ input[type="checkbox"] {
   from { opacity: 0; transform: translate(-50%, 10px); }
   to   { opacity: 1; transform: translate(-50%, 0); }
 }
+/* ---------- import from a camera card ---------- */
+
+.import {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+  padding: 12px 18px;
+  border: 1.5px dashed var(--ink-40);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.45);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.18s var(--ease), background 0.18s var(--ease);
+}
+
+.import:hover { border-color: var(--coral); background: #fff; }
+
+.import svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.attract__hint-line {
+  margin: 10px 0 0;
+  max-width: 38ch;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-40);
+}
+
+/* The whole attract screen accepts a drop, so an operator can drag a card
+   folder straight in without hunting for the button. */
+#screen-attract.is-dragging .stage {
+  box-shadow: 0 0 0 3px var(--coral), var(--shadow-lift);
+}
+
+#screen-attract.is-dragging .attract__glow {
+  opacity: 1;
+  background: radial-gradient(circle, rgba(232, 68, 63, 0.3), transparent 60%);
+}
+
+.drop-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-lg);
+  background: rgba(232, 68, 63, 0.14);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  pointer-events: none;
+  z-index: 5;
+}
