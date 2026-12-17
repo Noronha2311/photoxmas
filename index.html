@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f3a2b">
+<meta name="description" content="A Christmas photo-booth website for 2026, with ten seasonal photo frames, printable layouts, and guest sharing options.">
+<title>Christmas Photo Booth 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,900;1,9..144,400&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./site.css">
+</head>
+<body>
+
+<header class="nav">
+  <a class="nav__brand" href="#top">
+    <span class="nav__mark" aria-hidden="true"></span>
+    <span>Christmas Photo Booth</span>
+  </a>
+  <nav class="nav__links" aria-label="Sections">
+    <a href="#frames">Frames</a>
+    <a href="#cameras">Cameras</a>
+    <a href="#share">Sharing</a>
+    <a href="./booth.html" class="nav__cta">Open the booth</a>
+  </nav>
+</header>
+
+<main id="top">
+
+  <!-- ================= HERO ================= -->
+  <section class="hero">
+    <div class="hero__snow" aria-hidden="true">
+      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+    </div>
+
+    <div class="hero__copy">
+      <p class="eyebrow">Christmas 2026</p>
+      <h1>Say cheese,<br><em>merry Christmas.</em></h1>
+      <p class="hero__lede">
+        A photo booth that prints like one. Ten painted Christmas frames, a
+        countdown, a real strip at real paper sizes — and every way for a guest
+        to take it home.
+      </p>
+      <div class="hero__actions">
+        <a class="button button--primary" href="./booth.html">Open the booth</a>
+        <a class="button button--quiet" href="#frames">See the ten frames</a>
+      </div>
+      <dl class="hero__facts">
+        <div><dt>Frames</dt><dd>10 Christmas designs</dd></div>
+        <div><dt>Cameras</dt><dd>Canon, when browser-visible</dd></div>
+        <div><dt>Paper</dt><dd>2×6 to 6×4 in, at 300 DPI</dd></div>
+      </dl>
+    </div>
+
+    <div class="hero__art">
+      <div class="strip-stack">
+        <div class="strip-mini strip-mini--back" data-frame-art="nordic"></div>
+        <div class="strip-mini strip-mini--front" data-frame-art="evergreen"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= HOW IT WORKS ================= -->
+  <section class="band" id="how">
+    <div class="band__head">
+      <h2>Four taps, one strip</h2>
+      <p>The whole guest journey, start to souvenir.</p>
+    </div>
+    <ol class="steps">
+      <li>
+        <span class="steps__num">01</span>
+        <h3>Attract</h3>
+        <p>A live, mirrored preview behind your event name. Guests walk up and
+           tap, or you press Space from the keyboard.</p>
+      </li>
+      <li>
+        <span class="steps__num">02</span>
+        <h3>Countdown</h3>
+        <p>Three, two, one with a big numeral over the preview, a flash, and a
+           progress dot per frame so everyone knows what is next.</p>
+      </li>
+      <li>
+        <span class="steps__num">03</span>
+        <h3>Compose</h3>
+        <p>The frames are drawn onto the sheet at print resolution, cropped to
+           fill, with <strong>Christmas 2026</strong> in the band at the bottom.</p>
+      </li>
+      <li>
+        <span class="steps__num">04</span>
+        <h3>Take it home</h3>
+        <p>Print, email, QR to a phone, save, or share. Five ways, none of them
+           a dead end.</p>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ================= FRAMES ================= -->
+  <section class="band band--dark" id="frames">
+    <div class="band__head">
+      <h2>Ten Christmas frames</h2>
+      <p>Each one paints the whole sheet, so the border and the gaps between
+         photos carry the design. Pick one in Settings.</p>
+    </div>
+
+    <ul class="frame-grid" id="frame-grid">
+      <!-- Filled in by site.js so the page always matches the booth's frames. -->
+    </ul>
+  </section>
+
+  <!-- ================= CAPTION ================= -->
+  <section class="caption-band">
+    <div class="caption-band__inner">
+      <p class="eyebrow">On the strip</p>
+      <h2 class="caption-type">Christmas 2026</h2>
+      <p>
+        Every strip carries that line in the band below the last photo, in the
+        frame's own ink so it reads on dark paper and light. Change the words in
+        Settings › Caption on the strip; the date prints beneath it.
+      </p>
+    </div>
+  </section>
+
+  <!-- ================= CAMERAS ================= -->
+  <section class="band" id="cameras">
+    <div class="band__head">
+      <h2>Bring your Canon</h2>
+      <p>The booth uses standard browser camera access. An EOS or PowerShot can be
+         selected when macOS exposes it to the browser as a video device; this
+         website does not speak PTP or CCAPI directly.</p>
+    </div>
+
+    <div class="cards">
+      <article class="card">
+        <h3>EOS by USB</h3>
+        <p>USB capture works only if macOS presents the body to the browser as a
+           video input (sometimes via a compatible virtual-camera driver).</p>
+        <p class="card__note">This static web app does not speak Canon PTP. Quit EOS Utility if it is holding the body.</p>
+      </article>
+      <article class="card">
+        <h3>EOS over Wi-Fi</h3>
+        <p>Wi-Fi works only when Canon's software publishes a video device that
+           appears in the browser's camera picker. This page does not connect to
+           the camera's CCAPI endpoint.</p>
+      </article>
+      <article class="card">
+        <h3>PowerShot &amp; IXUS</h3>
+        <p>These are selectable when the Mac and browser expose them as video
+           capture devices. The camera name is used to label the picker entry.</p>
+      </article>
+      <article class="card">
+        <h3>Built-in, or none</h3>
+        <p>No camera is a normal first-run state. The booth runs a labelled demo
+           session so you can test layout, printing and sharing before the event.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- ================= SHARING ================= -->
+  <section class="band band--split" id="share">
+    <div class="band__head">
+      <h2>Five ways home</h2>
+      <p>Because "can I get a copy?" is the only question a booth ever hears.</p>
+    </div>
+
+    <ul class="ways">
+      <li><strong>Print</strong><span>Laid out at true paper size, so a dye-sub printer gets one pixel per pixel.</span></li>
+      <li><strong>Email</strong><span>Saves the strip and opens a pre-written message ready to attach.</span></li>
+      <li><strong>QR</strong><span>A real, scannable code for the booth's own address — served from your Wi-Fi, it reaches a phone.</span></li>
+      <li><strong>Save</strong><span>Downloads the JPEG with a readable name, event and timestamp.</span></li>
+      <li><strong>Share</strong><span>The system share sheet: AirDrop, Messages, Photos.</span></li>
+    </ul>
+  </section>
+
+  <!-- ================= CTA ================= -->
+  <section class="closer">
+    <h2>Ready for the party?</h2>
+    <p>Open the booth on the Mac that will run it, plug in a camera, and pick a frame.</p>
+    <a class="button button--primary button--large" href="./booth.html">Open the booth</a>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <span>Christmas Photo Booth 2026</span>
+  <a href="./booth.html">Open the booth</a>
+</footer>
+
+<script type="module" src="./site.js"></script>
+</body>
+</html>

@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#171020">
+<title>Photo Booth</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,900&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+
+<!-- ============ ATTRACT SCREEN ============ -->
+<main id="screen-attract" class="screen is-active" data-screen="attract">
+  <div class="attract__glow" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="topbar__brand">
+      <span class="topbar__mark" aria-hidden="true"></span>
+      <span id="event-name">Photo Booth</span>
+    </div>
+    <div class="topbar__actions">
+      <button class="btn btn--ghost" id="open-settings" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+        Settings
+      </button>
+    </div>
+  </header>
+
+  <section class="attract__body">
+    <div class="stage" id="attract-stage">
+      <video id="attract-video" class="stage__video" playsinline muted autoplay></video>
+      <div class="stage__placeholder" id="attract-placeholder">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.2a2 2 0 0 0 1.7-1l.4-.6A2 2 0 0 1 10.5 3.5h3a2 2 0 0 1 1.7.9l.4.6a2 2 0 0 0 1.7 1h1.2A2.5 2.5 0 0 1 21 8.5v8A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5v-8Z"/><circle cx="12" cy="12.5" r="3.6"/></svg>
+        <p>Allow camera access to see yourself here</p>
+      </div>
+      <div class="stage__frame" aria-hidden="true"></div>
+    </div>
+
+    <div class="attract__cta">
+      <h1 class="display" id="attract-title">Say cheese.</h1>
+      <p class="lede" id="attract-sub">Four frames, one strip. Tap to begin.</p>
+      <button class="cta" id="start-session" type="button">
+        <span class="cta__label">Start session</span>
+        <span class="cta__hint">or press <kbd>Space</kbd></span>
+      </button>
+      <p class="attract__meta" id="attract-meta"></p>
+    </div>
+  </section>
+</main>
+
+<!-- ============ SESSION SCREEN ============ -->
+<main id="screen-session" class="screen" data-screen="session">
+  <div class="session">
+    <div class="session__stage">
+      <video id="session-video" class="stage__video" playsinline muted autoplay></video>
+      <div class="stage__frame" aria-hidden="true"></div>
+      <div class="countdown" id="countdown" hidden><span>3</span></div>
+      <div class="flash" id="flash" hidden></div>
+      <div class="session__progress" id="shot-progress"></div>
+    </div>
+    <div class="session__hint">
+      <p class="session__kicker" id="session-kicker">Look at the lens</p>
+      <button class="btn btn--ghost btn--small" id="cancel-session" type="button">Cancel</button>
+    </div>
+  </div>
+</main>
+
+<!-- ============ RESULT SCREEN ============ -->
+<main id="screen-result" class="screen" data-screen="result">
+  <div class="result">
+    <div class="result__stage">
+      <img id="result-strip" class="result__strip" alt="Your photo strip">
+    </div>
+
+    <aside class="result__panel">
+      <h2 class="result__title">Here&rsquo;s your photo</h2>
+      <p class="result__sub">Take it with you however you like.</p>
+
+      <div class="actions">
+        <button class="action action--primary" id="act-print" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>
+          <span class="action__text"><strong>Print</strong><em id="printer-label">Choose a printer</em></span>
+        </button>
+
+        <button class="action" id="act-email" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>
+          <span class="action__text"><strong>Email it to me</strong><em>Opens your mail app</em></span>
+        </button>
+
+        <button class="action" id="act-qr" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="6.5" height="6.5" rx="1"/><rect x="14.5" y="3" width="6.5" height="6.5" rx="1"/><rect x="3" y="14.5" width="6.5" height="6.5" rx="1"/><path d="M14.5 14.5h3v3h-3zM19 19h2v2h-2z"/></svg>
+          <span class="action__text"><strong>Scan with phone</strong><em>Download to camera roll</em></span>
+        </button>
+
+        <button class="action" id="act-download" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/></svg>
+          <span class="action__text"><strong>Save to Downloads</strong><em id="download-label"></em></span>
+        </button>
+
+        <button class="action" id="act-share" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>
+          <span class="action__text"><strong>Share</strong><em>Messages, AirDrop, photos</em></span>
+        </button>
+      </div>
+
+      <button class="next" id="next-guest" type="button">Next guest &rarr;</button>
+    </aside>
+  </div>
+
+  <!-- QR modal -->
+  <div class="modal" id="qr-modal" hidden>
+    <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+      <button class="modal__close" id="qr-close" type="button" aria-label="Close">&times;</button>
+      <h3 id="qr-title">Scan to save</h3>
+      <p id="qr-message">Point a phone camera at the code.</p>
+      <div class="qr" id="qr-canvas"></div>
+      <p class="qr__url" id="qr-url"></p>
+    </div>
+  </div>
+</main>
+
+<!-- ============ SETTINGS SHEET ============ -->
+<div class="sheet" id="settings-sheet" hidden>
+  <div class="sheet__panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <header class="sheet__head">
+      <h2 id="settings-title">Booth settings</h2>
+      <button class="btn btn--ghost btn--small" id="close-settings" type="button">Done</button>
+    </header>
+
+    <div class="sheet__body">
+      <fieldset>
+        <legend>Session</legend>
+        <label class="field">
+          <span>Event name</span>
+          <input id="set-event" type="text" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>Caption on the strip <output id="out-footer"></output></span>
+          <input id="set-footer" type="text" autocomplete="off"
+                 placeholder="Defaults to the event name">
+        </label>
+        <label class="field">
+          <span>Photos per session <output id="out-shots"></output></span>
+          <input id="set-shots" type="range" min="1" max="8" step="1">
+        </label>
+        <label class="field">
+          <span>Countdown <output id="out-countdown"></output></span>
+          <input id="set-countdown" type="range" min="0" max="10" step="1">
+        </label>
+        <label class="field">
+          <span>Gap between photos <output id="out-gap"></output></span>
+          <input id="set-gap" type="range" min="1" max="10" step="1">
+        </label>
+        <label class="field field--row">
+          <span>Mirror the preview</span>
+          <input id="set-mirror" type="checkbox">
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Christmas frames</legend>
+        <p class="note">A frame adds a painted border around the photos and a band
+          at the bottom for the caption.</p>
+        <div class="frames" id="frame-choices"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Layout</legend>
+        <div class="layouts" id="layout-choices"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Camera</legend>
+        <p class="note" id="camera-note">
+          Browser camera access only lists video devices macOS exposes to the browser.
+          This website does not connect to Canon PTP or CCAPI directly; a Canon needs
+          a compatible video-device driver to appear here.
+        </p>
+        <label class="field">
+          <span>Camera</span>
+          <select id="set-camera"></select>
+        </label>
+        <button class="btn" id="refresh-cameras" type="button">Rescan cameras</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>Printing</legend>
+        <p class="note">
+          Printing goes through the system print dialog. Pick your dye-sub
+          printer there and it becomes the default for this booth.
+        </p>
+        <label class="field field--row">
+          <span>Print automatically after each session</span>
+          <input id="set-autoprint" type="checkbox">
+        </label>
+      </fieldset>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script type="module" src="./src/app.js"></script>
+</body>
+</html>
