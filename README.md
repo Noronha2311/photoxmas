@@ -33,6 +33,37 @@ A QR code only carries a URL. This static site does not host photo uploads, so a
 
 The booth uses browser `getUserMedia` and `enumerateDevices`. A Canon EOS or PowerShot works only when macOS exposes it to the browser as a video capture device (for example, through a compatible virtual-camera driver). This static website does not speak Canon PTP or CCAPI directly. If EOS Utility owns a USB connection, the browser cannot capture from that body; close EOS Utility and check Settings → Camera. Camera access requires browser permission.
 
+## Canon over Wi-Fi: the bridge
+
+A browser cannot speak PTP/IP, but a Canon camera can. Over Wi-Fi the camera answers
+the same Canon vendor operations the phone app uses: `EOS_GetViewFinderData` for
+live view and `EOS_RemoteReleaseOn`/`Off` for the shutter. `bridge/canon_bridge.py`
+talks that protocol and hands the browser what it cannot get itself:
+
+```
+python3 bridge/canon_bridge.py <camera-ip> 8000
+```
+
+On the camera: Wi-Fi › Connect to a computer (or Connect to smartphone), note the IP
+it shows, and confirm pairing. Then open the booth — it prefers the bridge
+automatically and reports the model, with live view and shutter available.
+
+| Endpoint | What it returns |
+| --- | --- |
+| `GET /status` | JSON: connected, model, live view and shutter support |
+| `GET /live.jpg` | one live-view frame as JPEG |
+| `GET /capture.jpg` | fires the shutter, waits for the picture, returns it |
+
+The protocol layer follows the published PTP/IP packet layout (CIPA DC-X005) and
+libgphoto2's `ptp_unpack_DI` field order, verified against those byte dumps.
+Tested against a simulated camera speaking the same protocol; not yet tested
+against a physical SX60 HS.
+
+If you would rather not use the bridge, the booth still accepts photos from the
+camera card: **Import photos from a camera** on the attract screen, or drop the
+JPEGs anywhere on the page. They are ordered by EXIF capture time and composed
+through the same 300 DPI renderer.
+
 ## Files
 
 - `index.html` — marketing website and generated frame gallery
@@ -44,3 +75,4 @@ The booth uses browser `getUserMedia` and `enumerateDevices`. A Canon EOS or Pow
 - `src/frames.js` — ten Christmas frame illustrations
 - `src/camera.js` — browser camera discovery and capture
 - `src/qr.js` — dependency-free QR encoder (byte mode, error correction M)
+- `bridge/canon_bridge.py` — optional Canon PTP/IP bridge (Wi-Fi live view and shutter)

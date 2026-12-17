@@ -116,6 +116,107 @@ function toast(message, ms = 3600) {
 // Capture flow
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Canon Wi-Fi bridge
+//
+// A browser cannot speak PTP/IP, and a PowerShot is not a video device. The
+// optional local bridge (bridge/canon_bridge.py) does speak it and exposes live
+// view and the shutter over HTTP, so the booth prefers it when it is running.
+// ---------------------------------------------------------------------------
+
+const BRIDGE_URL = 'http://127.0.0.1:8000';
+
+let bridge = null;
+
+async function probeBridge() {
+  try {
+    const response = await fetch(`${BRIDGE_URL}/status`, { cache: 'no-store' });
+    if (!response.ok) return null;
+    const status = await response.json();
+    return status.connected ? status : null;
+  } catch {
+    // No bridge running is the normal case; it is optional.
+    return null;
+  }
+}
+
+/** Captures the given number of stills from the bridge, live viewing as it goes. */
+async function bridgeSession(token) {
+  const status = bridge;
+  el.kicker.textContent = status.model
+    ? `${status.model} — over Wi-Fi`
+    : 'Shooting over Wi-Fi';
+
+  const frames = [];
+  for (let index = 0; index < settings.shotsPerSession; index += 1) {
+    if (cancelled || token !== activeSession) return null;
+
+    markProgress(index);
+    await countdown(settings.countdownSeconds, token);
+    if (cancelled || token !== activeSession) return null;
+
+    el.flash.hidden = false;
+    el.flash.style.animation = 'none';
+    void el.flash.offsetWidth;
+    el.flash.style.animation = '';
+
+    const response = await fetch(`${BRIDGE_URL}/capture.jpg?t=${Date.now()}`, {
+      cache: 'no-store',
+    });
+    if (!response.ok) {
+      throw new Error((await response.text()) || 'The camera did not take the picture.');
+    }
+    const blob = await response.blob();
+    const image = await blobToImage(blob);
+    frames.push(image);
+
+    el.flash.hidden = true;
+    if (index < settings.shotsPerSession - 1) {
+      el.kicker.textContent = 'Nicely done — one more';
+      await sleep(settings.gapSeconds * 1000);
+    }
+  }
+  return frames;
+}
+
+function blobToImage(blob) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(image);
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('A frame from the camera could not be read.'));
+    };
+    image.src = url;
+  });
+}
+
+/** Keeps the attract preview showing what the Canon sees, when the bridge runs. */
+function startBridgePreview() {
+  if (!bridge) return;
+  clearInterval(startBridgePreview.timer);
+  const img = el.attractStage.querySelector('.bridge-preview');
+  const target = img || document.createElement('img');
+  target.className = 'bridge-preview stage__video';
+  target.style.transform = settings.mirrorPreview ? 'scaleX(-1)' : 'none';
+  if (!img) {
+    el.attractVideo.style.display = 'none';
+    el.attractPlaceholder?.remove();
+    el.attractStage.querySelector('.stage__placeholder')?.remove();
+    el.attractStage.appendChild(target);
+  }
+  const tick = () => {
+    target.src = `${BRIDGE_URL}/live.jpg?t=${Date.now()}`;
+  };
+  tick();
+  startBridgePreview.timer = setInterval(tick, 160);
+  el.attractStage.classList.add('is-live');
+}
+
 async function startSession() {
   if (running) return;
   running = true;
@@ -134,17 +235,28 @@ async function startSession() {
   }
 
   let demo = false;
+  const frames = [];
 
   try {
-    if (!camera.currentStream()) {
+    // A running Canon bridge beats a browser video device: it is the actual
+    // camera taking the picture, at full resolution, over Wi-Fi.
+    if (bridge) {
+      const bridgeFrames = await bridgeSession(token);
+      if (!bridgeFrames) return;
+      frames.push(...bridgeFrames);
+    }
+
+    if (!bridge && !camera.currentStream()) {
       await camera.openCamera(settings.cameraId || undefined);
     }
-    await camera.attach(el.sessionVideo, settings.mirrorPreview);
-    el.sessionVideo.style.transform = settings.mirrorPreview ? 'scaleX(-1)' : 'none';
-    await el.sessionVideo.play().catch(() => {});
+    if (!bridge) {
+      await camera.attach(el.sessionVideo, settings.mirrorPreview);
+      el.sessionVideo.style.transform = settings.mirrorPreview ? 'scaleX(-1)' : 'none';
+      await el.sessionVideo.play().catch(() => {});
 
-    // Give the sensor a beat to expose for a room after the preview was tiny.
-    await sleep(420);
+      // Give the sensor a beat to expose for a room after the preview was tiny.
+      await sleep(420);
+    }
   } catch (error) {
     // No camera is a normal first-run state, not a failure. Run the session with
     // demo frames so every other part of the booth can be used and tested.
@@ -155,20 +267,21 @@ async function startSession() {
 
   try {
 
-    const frames = [];
-    for (let index = 0; index < settings.shotsPerSession; index += 1) {
-      if (cancelled || token !== activeSession) return;
+    if (!bridge) {
+      for (let index = 0; index < settings.shotsPerSession; index += 1) {
+        if (cancelled || token !== activeSession) return;
 
-      markProgress(index);
-      await countdown(settings.countdownSeconds, token);
-      if (cancelled || token !== activeSession) return;
+        markProgress(index);
+        await countdown(settings.countdownSeconds, token);
+        if (cancelled || token !== activeSession) return;
 
-      await takeShot();
-      frames.push(demo ? demoFrame(index) : frameCanvas(el.sessionVideo, settings.mirrorPreview));
+        await takeShot();
+        frames.push(demo ? demoFrame(index) : frameCanvas(el.sessionVideo, settings.mirrorPreview));
 
-      if (index < settings.shotsPerSession - 1) {
-        if (!demo) el.kicker.textContent = 'Nicely done — one more';
-        await sleep(settings.gapSeconds * 1000);
+        if (index < settings.shotsPerSession - 1) {
+          if (!demo) el.kicker.textContent = 'Nicely done — one more';
+          await sleep(settings.gapSeconds * 1000);
+        }
       }
     }
 
@@ -871,11 +984,23 @@ async function boot() {
   renderFrameChoices();
   renderLayoutChoices();
   syncSettingsUI();
+
+  // A running Canon bridge is the best camera in the room: it is the camera
+  // itself, over Wi-Fi, so it wins over the browser's video devices.
+  bridge = await probeBridge();
+  if (bridge) {
+    el.attractMeta.textContent =
+      `${bridge.model || 'Canon'} connected over Wi-Fi` +
+      (bridge.liveView ? ' — live view on' : ' — shooting only');
+    startBridgePreview();
+  }
+
   await refreshCameras();
-  await openAttractPreview();
+  if (!bridge) await openAttractPreview();
   setInterval(() => {
     // Some setups grant permission late; pick the camera up when it appears.
-    if (!camera.currentStream() && el.screens.attract.classList.contains('is-active')) {
+    if (!bridge && !camera.currentStream()
+        && el.screens.attract.classList.contains('is-active')) {
       openAttractPreview();
     }
   }, 6000);
