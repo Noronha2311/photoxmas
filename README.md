@@ -11,6 +11,8 @@ Run it with **Run** in FreeMilk; it opens the website home page. Click **Open th
 
 Ten hand-drawn Christmas frame designs are available in Booth Settings: Evergreen & Gold, Candy Cane, Snowfall, Gold Ribbon, Holly & Berries, Nordic Knit, Frosted Pine, Bauble Lights, Starlight, and Winter Plaid. The default frame is Evergreen & Gold. The footer defaults to **Christmas 2026** and prints in the bottom caption band; both the frame and caption can be changed in Settings.
 
+The **Make a frame** studio lets the operator save named custom designs with paper and accent colors, a pattern, a top label, and an optional logo. Designs are saved in this browser only; they do not sync to other devices.
+
 Frames render at 300 DPI on five paper layouts: classic 2×6 strip, quad 4×6, postcard 6×4, wide 6×2, and trio strip.
 
 ## Guest flow and sharing
@@ -23,46 +25,40 @@ After capture, guests can:
 | --- | --- |
 | Print | Opens the system print dialog with the strip laid out at true paper size |
 | Email it to me | Saves the JPEG and opens a pre-written email to attach it to |
-| QR | Encodes the current booth address |
+| QR | Uploads the JPEG and creates a photo link that expires after 24 hours |
 | Save to Downloads | Downloads a named JPEG |
 | Share | Uses the browser's file share sheet where supported |
 
-A QR code only carries a URL. This static site does not host photo uploads, so a phone can only reach the booth when it is served from an address visible on the venue Wi-Fi. The FreeMilk preview's `localhost` address is not usable on a guest's phone. For local testing on a venue network, serve the files with `python3 -m http.server 8080`, open the booth using the Mac's Wi-Fi IP address, and keep that address visible to the phone.
+### Set up QR photo delivery
+
+The website stays static on GitHub Pages. Photo uploads are handled separately by the Cloudflare Worker in `worker/`, with files kept in a private R2 bucket.
+
+1. Create a Cloudflare account and install Node.js if it is not already available.
+2. From the `worker/` folder, authenticate Wrangler:
+
+   ```sh
+   npx wrangler login
+   ```
+
+3. Create the bucket named in `worker/wrangler.toml`:
+
+   ```sh
+   npx wrangler r2 bucket create photoxmas-photos
+   ```
+
+4. Check `worker/wrangler.toml`: `ALLOWED_ORIGIN` should be the website's origin only (currently `https://noronha2311.github.io`, without `/photoxmas`). Choose a rate-limit namespace ID not used by another Worker in the account.
+5. From `worker/`, run `npx wrangler deploy` and copy the HTTPS `workers.dev` address Wrangler prints.
+6. Open the booth, then Settings → Photo delivery, paste the Worker URL, and close Settings. The URL is saved in that browser.
+
+Each upload is limited to 12 MB and must be a JPEG. The Worker limits uploads to about 20 per minute per source IP and checks photo expiry at 24 hours; an hourly scheduled cleanup deletes expired R2 objects. Cloudflare's rate limit is approximate, and the upload endpoint is not authenticated, so do not use it for sensitive photos. Anyone with a generated link can view the photo until it expires. Cloudflare account usage or billing limits may apply.
+
+Without a deployed and configured Worker, QR photo delivery is unavailable; guests can still use Share or Save to Downloads.
 
 ## Camera support
 
-The booth uses browser `getUserMedia` and `enumerateDevices`. A Canon EOS or PowerShot works only when macOS exposes it to the browser as a video capture device (for example, through a compatible virtual-camera driver). This static website does not speak Canon PTP or CCAPI directly. If EOS Utility owns a USB connection, the browser cannot capture from that body; close EOS Utility and check Settings → Camera. Camera access requires browser permission.
+The booth uses browser `getUserMedia` and `enumerateDevices`, so any camera brand works when the operating system exposes it as a browser video input (including webcams and capture cards). Wireless camera feeds need manufacturer software or a driver that exposes a video device; direct Wi-Fi control is model-specific, not universal. Close any app holding the camera, then select it in Settings → Camera. Camera access requires browser permission.
 
-## Canon over Wi-Fi: the bridge
-
-A browser cannot speak PTP/IP, but a Canon camera can. Over Wi-Fi the camera answers
-the same Canon vendor operations the phone app uses: `EOS_GetViewFinderData` for
-live view and `EOS_RemoteReleaseOn`/`Off` for the shutter. `bridge/canon_bridge.py`
-talks that protocol and hands the browser what it cannot get itself:
-
-```
-python3 bridge/canon_bridge.py <camera-ip> 8000
-```
-
-On the camera: Wi-Fi › Connect to a computer (or Connect to smartphone), note the IP
-it shows, and confirm pairing. Then open the booth — it prefers the bridge
-automatically and reports the model, with live view and shutter available.
-
-| Endpoint | What it returns |
-| --- | --- |
-| `GET /status` | JSON: connected, model, live view and shutter support |
-| `GET /live.jpg` | one live-view frame as JPEG |
-| `GET /capture.jpg` | fires the shutter, waits for the picture, returns it |
-
-The protocol layer follows the published PTP/IP packet layout (CIPA DC-X005) and
-libgphoto2's `ptp_unpack_DI` field order, verified against those byte dumps.
-Tested against a simulated camera speaking the same protocol; not yet tested
-against a physical SX60 HS.
-
-If you would rather not use the bridge, the booth still accepts photos from the
-camera card: **Import photos from a camera** on the attract screen, or drop the
-JPEGs anywhere on the page. They are ordered by EXIF capture time and composed
-through the same 300 DPI renderer.
+The booth also accepts photos transferred separately from the camera: **Import photos from a camera** on the attract screen, or drop images anywhere on the page. They are ordered by EXIF capture time when present, then filename, and fed to the same compositor as live photos.
 
 ## Files
 
@@ -72,7 +68,8 @@ through the same 300 DPI renderer.
 - `styles.css` — booth design system
 - `src/app.js` — capture flow, result actions and settings
 - `src/strip.js` — paper layouts and 300-DPI strip compositor
-- `src/frames.js` — ten Christmas frame illustrations
+- `src/frames.js` — frame illustrations and custom frame renderer
 - `src/camera.js` — browser camera discovery and capture
 - `src/qr.js` — dependency-free QR encoder (byte mode, error correction M)
-- `bridge/canon_bridge.py` — optional Canon PTP/IP bridge (Wi-Fi live view and shutter)
+- `worker/src/index.js` — Cloudflare photo upload, viewing, expiry and cleanup routes
+- `worker/wrangler.toml` — R2, rate-limit and scheduled-cleanup bindings

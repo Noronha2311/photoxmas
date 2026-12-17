@@ -725,6 +725,7 @@ legend {
 }
 
 .field input[type="text"],
+.field input[type="url"],
 .field select {
   padding: 10px 13px;
   border: 1px solid var(--ink-14);
@@ -735,6 +736,7 @@ legend {
 }
 
 .field input[type="text"]:focus,
+.field input[type="url"]:focus,
 .field select:focus {
   outline: 2px solid rgba(232, 68, 63, 0.45);
   outline-offset: 1px;
@@ -944,4 +946,167 @@ input[type="checkbox"] {
   letter-spacing: -0.01em;
   pointer-events: none;
   z-index: 5;
+}
+
+
+
+/* ---------- custom frame studio ---------- */
+
+#settings-sheet .sheet__panel { width: min(760px, calc(100vw - 32px)); }
+
+.design-studio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 148px;
+  gap: 22px;
+  align-items: start;
+}
+
+.design-studio__controls { min-width: 0; }
+
+.design-colors {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.design-colors .field { min-width: 0; }
+
+.design-colors input[type="color"] {
+  width: 100%;
+  height: 40px;
+  padding: 4px;
+  border: 1px solid var(--ink-14);
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.design-studio input[type="file"] {
+  width: 100%;
+  font: inherit;
+  font-size: 12px;
+}
+
+.design-logo-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 28px;
+  margin: -8px 0 12px;
+  color: var(--ink-40);
+  font-size: 12px;
+}
+
+.text-button {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--coral-deep);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.design-studio__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.btn--primary {
+  border-color: var(--plum);
+  background: var(--plum);
+  color: #fff;
+}
+
+.btn--primary:hover { border-color: #3a2453; background: #3a2453; }
+
+.design-studio__status {
+  min-height: 1.4em;
+  margin: 8px 0 0;
+  color: var(--ink-60);
+  font-size: 12px;
+}
+
+.design-studio__preview {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 12px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--paper-2);
+}
+
+.design-studio__preview canvas {
+  display: block;
+  width: auto;
+  height: min(290px, 38vh);
+  max-width: 100%;
+  object-fit: contain;
+  border-radius: 4px;
+  box-shadow: 0 8px 20px rgba(23, 16, 32, 0.2);
+}
+
+.design-studio__preview p {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink-60);
+  font-size: 11px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.custom-designs {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.custom-design-card {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--ink-14);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.custom-design-card__swatch {
+  width: 38px;
+  height: 32px;
+  border: 1px solid rgba(23, 16, 32, 0.16);
+  border-radius: 6px;
+}
+
+.custom-design-card__copy { min-width: 0; }
+.custom-design-card__copy strong,
+.custom-design-card__copy span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.custom-design-card__copy strong { font-size: 13px; font-weight: 600; }
+.custom-design-card__copy span { margin-top: 2px; color: var(--ink-40); font-size: 11px; }
+.custom-design-card__actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.custom-design-card__actions .btn { padding: 6px 9px; font-size: 11px; }
+
+@media (max-width: 560px) {
+  #settings-sheet .sheet__panel {
+    width: calc(100vw - 20px);
+    max-height: calc(100vh - 20px);
+    border-radius: 20px;
+  }
+
+  #settings-sheet .sheet__head { padding: 16px 18px; }
+  #settings-sheet .sheet__body { padding: 6px 18px 20px; }
+  .design-studio { grid-template-columns: minmax(0, 1fr) 112px; gap: 12px; }
+  .design-studio__preview { padding: 8px 6px; }
+  .design-studio__preview canvas { height: min(240px, 34vh); }
+  .custom-design-card { grid-template-columns: 32px minmax(0, 1fr); }
+  .custom-design-card__swatch { width: 32px; height: 28px; }
+  .custom-design-card__actions { grid-column: 2; }
+}
+
+@media (max-width: 380px) {
+  .design-studio { grid-template-columns: 1fr; }
+  .design-studio__preview { grid-row: 1; justify-self: center; width: 100%; }
+  .design-studio__preview canvas { height: 220px; }
 }

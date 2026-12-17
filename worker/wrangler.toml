@@ -1,0 +1,23 @@
+name = "photoxmas-photo-delivery"
+main = "src/index.js"
+compatibility_date = "2025-03-01"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGIN = "https://noronha2311.github.io"
+
+[[r2_buckets]]
+binding = "PHOTO_BUCKET"
+bucket_name = "photoxmas-photos"
+
+[[ratelimits]]
+name = "UPLOAD_LIMITER"
+# Pick an integer namespace ID not already used by another Worker in this account.
+namespace_id = "26061701"
+
+  [ratelimits.simple]
+  limit = 20
+  period = 60
+
+[triggers]
+crons = ["0 * * * *"]

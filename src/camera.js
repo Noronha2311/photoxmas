@@ -1,9 +1,8 @@
 // Camera access and device selection.
 //
-// A browser reaches only video devices exposed by the OS through its standard
-// camera API. Some Canon EOS/PowerShot bodies may appear through a compatible
-// virtual-camera driver, but this static site does not speak Canon PTP or CCAPI.
-// The operator can pick anything the browser enumerates.
+// A browser reaches any camera the operating system exposes through its standard
+// video API, regardless of brand. Wireless cameras may need their manufacturer's
+// software or a virtual-camera driver; this site does not speak vendor protocols.
 
 let stream = null;
 let activeDeviceId = null;
@@ -21,7 +20,6 @@ export async function listCameras() {
     id: device.deviceId,
     // Labels are blank until permission has been granted once.
     label: device.label || `Camera ${index + 1}`,
-    isCanon: /canon|eos|powershot|ixus/i.test(device.label || ''),
   }));
 }
 
@@ -101,7 +99,7 @@ function normaliseError(error) {
   }
   if (error.name === 'NotReadableError') {
     return new Error(
-      'The camera is in use by another app. Close it (EOS Utility and Zoom both hold the camera) and try again.'
+      'The camera is in use by another app. Close camera utilities, video calls, or capture software, then try again.'
     );
   }
   return error;

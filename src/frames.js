@@ -547,6 +547,104 @@ export const FRAMES = [
   },
 ];
 
+function hexRgb(color) {
+  const match = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(color || '');
+  return match ? match.slice(1).map((channel) => parseInt(channel, 16)) : null;
+}
+
+function readableInk(color) {
+  const rgb = hexRgb(color) ?? [23, 16, 32];
+  const luminance = rgb
+    .map((channel) => channel / 255)
+    .map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+  return luminance > 0.48 ? '#171020' : '#fff8e9';
+}
+
+function softInk(color, opacity = 0.68) {
+  const [r, g, b] = hexRgb(color) ?? [23, 16, 32];
+  return `rgba(${r},${g},${b},${opacity})`;
+}
+
+/** Builds a printable frame from a small, locally-saved design description. */
+export function customFrameFromDesign(design, logo = null) {
+  const baseColor = /^#[\da-f]{6}$/i.test(design.baseColor || '') ? design.baseColor : '#0f3a2b';
+  const accentColor = /^#[\da-f]{6}$/i.test(design.accentColor || '') ? design.accentColor : '#e0b667';
+  const name = String(design.name || 'Custom frame').trim().slice(0, 32) || 'Custom frame';
+  const label = String(design.label || '').trim().slice(0, 28);
+  const pattern = ['dots', 'stripes', 'solid'].includes(design.pattern) ? design.pattern : 'dots';
+
+  return {
+    id: design.id,
+    name,
+    swatch: [baseColor, accentColor, accentColor],
+    ink: readableInk(baseColor),
+    subInk: softInk(readableInk(baseColor), 0.68),
+    plate: baseColor,
+    base(ctx, geo) {
+      fill(ctx, geo, baseColor);
+    },
+    detail(ctx, geo) {
+      if (pattern === 'dots') {
+        ctx.fillStyle = softInk(accentColor, 0.56);
+        const step = mm(geo, 3.6);
+        for (let y = step; y < geo.height; y += step) {
+          for (let x = step + (Math.round(y / step) % 2) * step / 2; x < geo.width; x += step) {
+            ctx.beginPath();
+            ctx.arc(x, y, mm(geo, 0.42), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      } else if (pattern === 'stripes') {
+        ctx.save();
+        ctx.translate(geo.width / 2, geo.height / 2);
+        ctx.rotate(-Math.PI / 4);
+        ctx.fillStyle = softInk(accentColor, 0.42);
+        const span = Math.hypot(geo.width, geo.height) * 1.4;
+        const band = mm(geo, 0.7);
+        for (let offset = -span; offset < span; offset += mm(geo, 5.2)) {
+          ctx.fillRect(offset, -span, band, span * 2);
+        }
+        ctx.restore();
+      }
+
+      keyline(ctx, geo, accentColor, 0.55);
+
+      if (label || (logo?.complete && logo.naturalWidth)) {
+        const pad = mm(geo, 0.65);
+        const top = pad;
+        const bandHeight = Math.max(mm(geo, 3.1), geo.margin - pad * 2);
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(pad, top, geo.width - pad * 2, bandHeight);
+
+        const logoSize = logo?.complete && logo.naturalWidth
+          ? Math.min(bandHeight * 0.68, mm(geo, 4.2))
+          : 0;
+        if (logoSize) {
+          const scale = Math.min(logoSize / logo.naturalWidth, logoSize / logo.naturalHeight);
+          const width = logo.naturalWidth * scale;
+          const height = logo.naturalHeight * scale;
+          ctx.drawImage(logo, pad + mm(geo, 0.5), top + (bandHeight - height) / 2, width, height);
+        }
+
+        if (label) {
+          const fontSize = Math.max(mm(geo, 1.4), Math.min(mm(geo, 2.2), bandHeight * 0.56));
+          ctx.fillStyle = readableInk(accentColor);
+          ctx.font = `600 ${fontSize}px Fraunces, Georgia, serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(
+            label,
+            geo.width / 2 + (logoSize ? logoSize * 0.35 : 0),
+            top + bandHeight / 2,
+            geo.width - pad * 2 - logoSize * 2.2
+          );
+        }
+      }
+    },
+  };
+}
+
 export const NO_FRAME = { id: 'none', name: 'No frame', swatch: ['#fffdf9', '#e6ded2', '#cfc4b4'], ink: '#191022', subInk: 'rgba(25,16,34,0.55)' };
 
 export function frameById(id) {

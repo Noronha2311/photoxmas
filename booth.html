@@ -52,7 +52,7 @@
         <span>Import photos from a camera</span>
       </button>
       <input id="import-input" type="file" accept="image/*" multiple hidden>
-      <p class="attract__hint-line">No camera in this browser? Shoot on your Canon, then drop the
+      <p class="attract__hint-line">No camera in this browser? Shoot on your camera, then drop the
         JPEGs here or import them — the strip is built the same way.</p>
 
       <p class="attract__meta" id="attract-meta"></p>
@@ -101,7 +101,7 @@
 
         <button class="action" id="act-qr" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="6.5" height="6.5" rx="1"/><rect x="14.5" y="3" width="6.5" height="6.5" rx="1"/><rect x="3" y="14.5" width="6.5" height="6.5" rx="1"/><path d="M14.5 14.5h3v3h-3zM19 19h2v2h-2z"/></svg>
-          <span class="action__text"><strong>Scan with phone</strong><em>Download to camera roll</em></span>
+          <span class="action__text"><strong>Scan with phone</strong><em>Open and save the photo</em></span>
         </button>
 
         <button class="action" id="act-download" type="button">
@@ -124,8 +124,8 @@
     <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="qr-title">
       <button class="modal__close" id="qr-close" type="button" aria-label="Close">&times;</button>
       <h3 id="qr-title">Scan to save</h3>
-      <p id="qr-message">Point a phone camera at the code.</p>
-      <div class="qr" id="qr-canvas"></div>
+      <p id="qr-message" role="status" aria-live="polite">Preparing your photo link…</p>
+      <div class="qr" id="qr-canvas" hidden></div>
       <p class="qr__url" id="qr-url"></p>
     </div>
   </div>
@@ -177,6 +177,62 @@
       </fieldset>
 
       <fieldset>
+        <legend>Make a frame</legend>
+        <p class="note">Choose colors, add a top label or logo, then save your design
+          on this browser.</p>
+        <div class="design-studio">
+          <div class="design-studio__controls">
+            <label class="field">
+              <span>Design name</span>
+              <input id="design-name" type="text" maxlength="32" autocomplete="off"
+                     placeholder="Holiday party">
+            </label>
+            <label class="field">
+              <span>Top label</span>
+              <input id="design-label" type="text" maxlength="28" autocomplete="off"
+                     placeholder="Happy holidays">
+            </label>
+            <div class="design-colors">
+              <label class="field">
+                <span>Paper color</span>
+                <input id="design-paper" type="color" value="#0f3a2b">
+              </label>
+              <label class="field">
+                <span>Accent color</span>
+                <input id="design-accent" type="color" value="#e0b667">
+              </label>
+            </div>
+            <label class="field">
+              <span>Pattern</span>
+              <select id="design-pattern">
+                <option value="dots">Scattered dots</option>
+                <option value="stripes">Diagonal stripes</option>
+                <option value="solid">Clean border</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Logo (optional)</span>
+              <input id="design-logo" type="file" accept="image/png,image/jpeg,image/webp">
+            </label>
+            <div class="design-logo-status">
+              <span id="design-logo-name">No logo selected</span>
+              <button class="text-button" id="design-logo-clear" type="button" hidden>Remove</button>
+            </div>
+            <div class="design-studio__actions">
+              <button class="btn btn--primary" id="design-save" type="button">Save design</button>
+              <button class="btn" id="design-cancel" type="button" hidden>Cancel edit</button>
+            </div>
+            <p class="design-studio__status" id="design-status" role="status" aria-live="polite"></p>
+          </div>
+          <div class="design-studio__preview">
+            <canvas id="design-preview" aria-label="Preview of your custom photo frame"></canvas>
+            <p id="design-preview-name">Your strip preview</p>
+          </div>
+        </div>
+        <div class="custom-designs" id="custom-designs"></div>
+      </fieldset>
+
+      <fieldset>
         <legend>Layout</legend>
         <div class="layouts" id="layout-choices"></div>
       </fieldset>
@@ -184,15 +240,24 @@
       <fieldset>
         <legend>Camera</legend>
         <p class="note" id="camera-note">
-          Browser camera access only lists video devices macOS exposes to the browser.
-          This website does not connect to Canon PTP or CCAPI directly; a Canon needs
-          a compatible video-device driver to appear here.
+          The picker lists video devices exposed to the browser, regardless of brand.
+          Wi-Fi cameras need manufacturer software or a driver that provides a video input.
         </p>
         <label class="field">
           <span>Camera</span>
           <select id="set-camera"></select>
         </label>
         <button class="btn" id="refresh-cameras" type="button">Rescan cameras</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>Photo delivery</legend>
+        <p class="note">Add your deployed Cloudflare Worker URL to send finished photos to phones by QR. Links expire after 24 hours. This setting is saved in this browser.</p>
+        <label class="field">
+          <span>Photo delivery server URL</span>
+          <input id="set-photo-server" type="url" inputmode="url" autocomplete="url"
+                 placeholder="https://your-worker.workers.dev" spellcheck="false">
+        </label>
       </fieldset>
 
       <fieldset>

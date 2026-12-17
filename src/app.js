@@ -1,5 +1,5 @@
 import { LAYOUTS, layoutById, composeStrip, frameCanvas, canvasToBlob } from './strip.js';
-import { FRAMES, NO_FRAME, frameById } from './frames.js';
+import { FRAMES, NO_FRAME, customFrameFromDesign, frameById } from './frames.js';
 import * as camera from './camera.js';
 import { encode, drawToCanvas } from './qr.js';
 
@@ -21,7 +21,14 @@ const defaults = {
   autoPrint: false,
   cameraId: '',
   showDate: true,
+  customFrames: [],
+  photoServerUrl: '',
 };
+
+const logoImageCache = new Map();
+let editingDesignId = null;
+let selectedLogoData = '';
+let previewRevision = 0;
 
 let settings = loadSettings();
 let session = null;       // { frames, stripCanvas, blob, url }
@@ -33,7 +40,13 @@ function loadSettings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...defaults };
-    return { ...defaults, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    const saved = parsed && typeof parsed === 'object' ? parsed : {};
+    return {
+      ...defaults,
+      ...saved,
+      customFrames: Array.isArray(saved.customFrames) ? saved.customFrames : [],
+    };
   } catch {
     return { ...defaults };
   }
@@ -42,8 +55,10 @@ function loadSettings() {
 function saveSettings() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    return true;
   } catch {
-    // Private mode: settings simply do not persist.
+    // Private mode or a full browser store: settings simply do not persist.
+    return false;
   }
 }
 
@@ -84,11 +99,28 @@ const el = {
   qrCanvas: $('qr-canvas'),
   qrUrl: $('qr-url'),
   qrClose: $('qr-close'),
+  qrAction: $('act-qr'),
+  qrMessage: $('qr-message'),
+  photoServerUrl: $('set-photo-server'),
   settingsSheet: $('settings-sheet'),
   openSettings: $('open-settings'),
   closeSettings: $('close-settings'),
   layoutChoices: $('layout-choices'),
   frameChoices: $('frame-choices'),
+  customDesigns: $('custom-designs'),
+  designName: $('design-name'),
+  designLabel: $('design-label'),
+  designPaper: $('design-paper'),
+  designAccent: $('design-accent'),
+  designPattern: $('design-pattern'),
+  designLogo: $('design-logo'),
+  designLogoName: $('design-logo-name'),
+  designLogoClear: $('design-logo-clear'),
+  designSave: $('design-save'),
+  designCancel: $('design-cancel'),
+  designStatus: $('design-status'),
+  designPreview: $('design-preview'),
+  designPreviewName: $('design-preview-name'),
   cameraSelect: $('set-camera'),
   refreshCameras: $('refresh-cameras'),
   cameraNote: $('camera-note'),
@@ -293,7 +325,7 @@ async function startSession() {
       eventName: settings.eventName,
       footerText: settings.footerText,
       showDate: settings.showDate,
-      frame: frameById(settings.frameId),
+      frame: await selectedFrame(),
     });
     const blob = await canvasToBlob(stripCanvas);
 
@@ -388,13 +420,46 @@ function demoFrame(index) {
   return canvas;
 }
 
+function designSamplePhoto(index) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 720;
+  canvas.height = 480;
+  const ctx = canvas.getContext('2d');
+  const palettes = [
+    ['#a8c2d3', '#425b70'],
+    ['#c9a28d', '#6b493c'],
+    ['#aac5ae', '#3c5a44'],
+    ['#c3a9c8', '#5a3c5a'],
+  ];
+  const [light, deep] = palettes[index % palettes.length];
+  const wash = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  wash.addColorStop(0, light);
+  wash.addColorStop(1, deep);
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = 'rgba(255,250,239,0.92)';
+  ctx.beginPath();
+  ctx.ellipse(268, 194, 58, 70, 0, 0, Math.PI * 2);
+  ctx.ellipse(454, 210, 54, 66, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(120, 480);
+  ctx.quadraticCurveTo(136, 300, 268, 296);
+  ctx.quadraticCurveTo(400, 300, 416, 480);
+  ctx.moveTo(320, 480);
+  ctx.quadraticCurveTo(334, 318, 454, 316);
+  ctx.quadraticCurveTo(574, 318, 594, 480);
+  ctx.fill();
+  return canvas;
+}
+
 /**
  * Turns files the operator brings from a camera into a strip.
  *
- * This is the path that works for a camera a browser cannot stream — a PowerShot
- * whose photos live on an SD card, or one that has transmitted over Wi-Fi via
- * Canon's Image Transfer. The images are read, ordered by the time they were
- * taken (EXIF when present, file order otherwise), and fed to the same
+ * This is the path that works for a camera a browser cannot stream — a body
+ * whose photos live on an SD card, or images transferred over Wi-Fi by its
+ * manufacturer software. The images are read, ordered by EXIF time when present,
+ * file name otherwise, and fed to the same
  * compositor the live session uses, so the strip is identical.
  */
 async function importFromFiles(fileList) {
@@ -437,7 +502,7 @@ async function importFromFiles(fileList) {
       eventName: settings.eventName,
       footerText: settings.footerText,
       showDate: settings.showDate,
-      frame: frameById(settings.frameId),
+      frame: await selectedFrame(),
     });
     const blob = await canvasToBlob(stripCanvas);
 
@@ -666,49 +731,73 @@ async function shareStrip() {
   downloadStrip();
 }
 
-function showQR() {
+async function showQR() {
   if (!session) return;
   el.qrModal.hidden = false;
   el.qrCanvas.innerHTML = '';
+  el.qrCanvas.hidden = true;
+  el.qrUrl.textContent = '';
+  el.qrMessage.textContent = 'Uploading your finished photo…';
+  el.qrAction.disabled = true;
 
-  // The QR can only carry a link, and a printed page has no server behind it, so
-  // the honest thing is to say what is possible rather than show a code that
-  // leads nowhere. When the booth is served from a real address, the code works.
-  const url = shareableUrl();
-  const message = $('qr-message');
-
-  if (!url) {
-    message.textContent =
-      'A QR code needs an address a phone can reach. This booth is running from ' +
-      'a local file, so there is nothing to point at — use Share or Save to ' +
-      'Downloads instead.';
-    el.qrUrl.textContent = '';
+  const serverUrl = configuredPhotoServerUrl();
+  if (!serverUrl) {
+    el.qrMessage.textContent = settings.photoServerUrl.trim()
+      ? 'That server URL is not valid. Enter the HTTPS URL of your deployed Cloudflare Worker in Settings → Photo delivery. You can still use Share or Save to Downloads.'
+      : 'Photo delivery is not set up yet. Deploy the Cloudflare Worker and add its URL in Settings → Photo delivery. Use Share or Save to Downloads for now.';
+    el.qrAction.disabled = false;
     return;
   }
 
-  const matrix = encode(url);
-  if (!matrix) {
-    message.textContent = 'That address is too long to encode.';
-    return;
-  }
+  try {
+    const response = await fetch(`${serverUrl}/api/photos`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body: session.blob,
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(result.error || `The photo server returned ${response.status}.`);
+    }
 
-  message.textContent =
-    'Scan to open the booth on your phone. The photo itself travels with Share ' +
-    'or Save to Downloads, because this page does not store images on a server.';
-  const canvas = document.createElement('canvas');
-  el.qrCanvas.appendChild(canvas);
-  drawToCanvas(canvas, matrix, 6, 4);
-  el.qrUrl.textContent = url;
+    const photoUrl = new URL(result.url);
+    if (photoUrl.protocol !== 'https:' || photoUrl.origin !== serverUrl
+        || !/^\/p\/[a-f\d]{32}$/i.test(photoUrl.pathname)) {
+      throw new Error('The photo server returned an invalid link. Check the Worker deployment.');
+    }
+
+    const matrix = encode(photoUrl.href);
+    if (!matrix) throw new Error('The photo link is too long to encode.');
+
+    const canvas = document.createElement('canvas');
+    el.qrCanvas.appendChild(canvas);
+    drawToCanvas(canvas, matrix, 6, 4);
+    el.qrCanvas.hidden = false;
+    el.qrUrl.textContent = photoUrl.href;
+
+    const expiresAt = new Date(result.expiresAt);
+    const expiry = Number.isNaN(expiresAt.getTime())
+      ? 'in 24 hours'
+      : `at ${expiresAt.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`;
+    el.qrMessage.textContent =
+      `Scan to open and save the photo. This link expires ${expiry} (within 24 hours).`;
+  } catch (error) {
+    el.qrMessage.textContent =
+      `${error.message || 'The photo could not be uploaded.'} Use Share or Save to Downloads instead.`;
+  } finally {
+    el.qrAction.disabled = false;
+  }
 }
 
-function shareableUrl() {
-  const { protocol, hostname, port, pathname } = window.location;
-  if (!hostname || protocol === 'file:') return null;
-  const host = hostname === 'localhost' || hostname === '127.0.0.1'
-    ? null
-    : hostname;
-  if (!host) return null;
-  return `${protocol}//${host}${port ? `:${port}` : ''}${pathname}`;
+function configuredPhotoServerUrl() {
+  try {
+    const url = new URL(settings.photoServerUrl.trim());
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash
+        || (url.pathname !== '/' && url.pathname !== '')) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -736,10 +825,71 @@ function renderLayoutChoices() {
   }
 }
 
+function customDesignById(id) {
+  return (settings.customFrames || []).find((design) => design.id === id) ?? null;
+}
+
+async function loadLogoImage(dataUrl) {
+  if (!dataUrl) return null;
+  if (!logoImageCache.has(dataUrl)) {
+    const promise = new Promise((resolve) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => resolve(null);
+      image.src = dataUrl;
+    });
+    logoImageCache.set(dataUrl, promise);
+  }
+  return logoImageCache.get(dataUrl);
+}
+
+async function selectedFrame() {
+  const design = customDesignById(settings.frameId);
+  if (!design) return frameById(settings.frameId);
+  return customFrameFromDesign(design, await loadLogoImage(design.logoData));
+}
+
+function designerDraft(id = editingDesignId || 'custom-preview') {
+  return {
+    id,
+    name: el.designName.value.trim() || 'Your design',
+    label: el.designLabel.value.trim(),
+    baseColor: el.designPaper.value,
+    accentColor: el.designAccent.value,
+    pattern: el.designPattern.value,
+    logoData: selectedLogoData,
+  };
+}
+
+async function renderDesignerPreview() {
+  const revision = ++previewRevision;
+  const design = designerDraft();
+  const logo = await loadLogoImage(design.logoData);
+  if (revision !== previewRevision) return;
+
+  const canvas = composeStrip([0, 1, 2, 3].map(designSamplePhoto), {
+    layout: layoutById('classic-strip'),
+    eventName: settings.eventName,
+    footerText: settings.footerText,
+    showDate: false,
+    frame: customFrameFromDesign(design, logo),
+  });
+  el.designPreview.width = canvas.width;
+  el.designPreview.height = canvas.height;
+  el.designPreview.getContext('2d').drawImage(canvas, 0, 0);
+  el.designPreviewName.textContent = el.designName.value.trim() || 'Your strip preview';
+}
+
+function scheduleDesignerPreview() {
+  clearTimeout(scheduleDesignerPreview.timer);
+  scheduleDesignerPreview.timer = setTimeout(renderDesignerPreview, 90);
+}
+
 function renderFrameChoices() {
   el.frameChoices.innerHTML = '';
+  const customFrames = (settings.customFrames || []).map((design) => customFrameFromDesign(design));
+  const entries = [NO_FRAME, ...FRAMES, ...customFrames];
 
-  const entries = [NO_FRAME, ...FRAMES];
   for (const frame of entries) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -749,27 +899,213 @@ function renderFrameChoices() {
       (frame.id === 'none' ? ' frame-card--none' : '');
     button.title = frame.name;
 
-    if (frame.id === 'none') {
-      button.innerHTML = `<span class="frame-card__swatch"></span><span>No frame</span>`;
-    } else {
-      const [a, b, c] = frame.swatch;
-      button.innerHTML = `
-        <span class="frame-card__swatch">
-          <span style="background:${a}"></span>
-          <span style="background:${b}"></span>
-          <span style="background:${c}"></span>
-        </span>
-        <span>${frame.name}</span>`;
+    const swatch = document.createElement('span');
+    swatch.className = 'frame-card__swatch';
+    if (frame.id !== 'none') {
+      for (const color of frame.swatch) {
+        const colorBlock = document.createElement('span');
+        colorBlock.style.background = color;
+        swatch.appendChild(colorBlock);
+      }
     }
+    const label = document.createElement('span');
+    label.textContent = frame.name;
+    button.append(swatch, label);
 
     button.addEventListener('click', () => {
+      const previousFrameId = settings.frameId;
       settings.frameId = frame.id;
-      saveSettings();
+      if (!saveSettings()) {
+        settings.frameId = previousFrameId;
+        toast('This frame could not be saved in browser settings.');
+        return;
+      }
       renderFrameChoices();
+      renderCustomDesigns();
       syncSettingsUI();
     });
     el.frameChoices.appendChild(button);
   }
+}
+
+function renderCustomDesigns() {
+  el.customDesigns.innerHTML = '';
+  const designs = settings.customFrames || [];
+  if (!designs.length) {
+    const note = document.createElement('p');
+    note.className = 'note';
+    note.textContent = 'Your saved frames will appear here.';
+    el.customDesigns.appendChild(note);
+    return;
+  }
+
+  for (const design of designs) {
+    const row = document.createElement('div');
+    row.className = 'custom-design-card';
+    const swatch = document.createElement('span');
+    swatch.className = 'custom-design-card__swatch';
+    swatch.style.background = `linear-gradient(135deg, ${design.baseColor || '#0f3a2b'} 50%, ${design.accentColor || '#e0b667'} 50%)`;
+    const copy = document.createElement('div');
+    copy.className = 'custom-design-card__copy';
+    const name = document.createElement('strong');
+    name.textContent = design.name || 'Custom frame';
+    const detail = document.createElement('span');
+    detail.textContent = [design.label, design.logoData ? 'Logo added' : ''].filter(Boolean).join(' · ') || 'No top label';
+    copy.append(name, detail);
+
+    const actions = document.createElement('div');
+    actions.className = 'custom-design-card__actions';
+    const addAction = (text, callback, primary = false) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `btn${primary ? ' btn--primary' : ''}`;
+      button.textContent = text;
+      button.addEventListener('click', callback);
+      actions.appendChild(button);
+    };
+    if (settings.frameId === design.id) {
+      addAction('In use', () => {}, true);
+      actions.lastElementChild.disabled = true;
+    } else {
+      addAction('Use', () => useCustomDesign(design.id), true);
+    }
+    addAction('Edit', () => editCustomDesign(design.id));
+    addAction('Delete', () => deleteCustomDesign(design.id));
+    row.append(swatch, copy, actions);
+    el.customDesigns.appendChild(row);
+  }
+}
+
+function setDesignerStatus(message) {
+  el.designStatus.textContent = message;
+}
+
+function useCustomDesign(id) {
+  const previousFrameId = settings.frameId;
+  settings.frameId = id;
+  if (!saveSettings()) {
+    settings.frameId = previousFrameId;
+    toast('This design could not be saved in this browser.');
+    return;
+  }
+  renderFrameChoices();
+  renderCustomDesigns();
+  syncSettingsUI();
+}
+
+function editCustomDesign(id) {
+  const design = customDesignById(id);
+  if (!design) return;
+  editingDesignId = id;
+  el.designName.value = design.name || '';
+  el.designLabel.value = design.label || '';
+  el.designPaper.value = design.baseColor || '#0f3a2b';
+  el.designAccent.value = design.accentColor || '#e0b667';
+  el.designPattern.value = design.pattern || 'dots';
+  selectedLogoData = design.logoData || '';
+  el.designLogo.value = '';
+  el.designLogoName.textContent = selectedLogoData ? 'Saved logo attached' : 'No logo selected';
+  el.designLogoClear.hidden = !selectedLogoData;
+  el.designSave.textContent = 'Update design';
+  el.designCancel.hidden = false;
+  setDesignerStatus(`Editing ${design.name || 'custom frame'}.`);
+  renderDesignerPreview();
+  el.designName.focus();
+}
+
+function resetDesignerForm() {
+  editingDesignId = null;
+  selectedLogoData = '';
+  el.designName.value = '';
+  el.designLabel.value = '';
+  el.designPaper.value = '#0f3a2b';
+  el.designAccent.value = '#e0b667';
+  el.designPattern.value = 'dots';
+  el.designLogo.value = '';
+  el.designLogoName.textContent = 'No logo selected';
+  el.designLogoClear.hidden = true;
+  el.designSave.textContent = 'Save design';
+  el.designCancel.hidden = true;
+  setDesignerStatus('');
+  renderDesignerPreview();
+}
+
+function saveCustomDesign() {
+  const draft = designerDraft(editingDesignId || makeDesignId());
+  if (!el.designName.value.trim()) {
+    setDesignerStatus('Give your design a name before saving.');
+    el.designName.focus();
+    return;
+  }
+
+  const previous = settings.customFrames || [];
+  const previousFrameId = settings.frameId;
+  const existingIndex = previous.findIndex((design) => design.id === draft.id);
+  const updated = previous.slice();
+  if (existingIndex >= 0) updated[existingIndex] = draft;
+  else updated.push(draft);
+
+  settings.customFrames = updated;
+  settings.frameId = draft.id;
+  if (!saveSettings()) {
+    settings.customFrames = previous;
+    settings.frameId = previousFrameId;
+    setDesignerStatus('Could not save. This browser may be out of storage space.');
+    return;
+  }
+
+  renderFrameChoices();
+  renderCustomDesigns();
+  syncSettingsUI();
+  resetDesignerForm();
+  setDesignerStatus(`Saved “${draft.name}” on this browser.`);
+}
+
+function deleteCustomDesign(id) {
+  const previous = settings.customFrames || [];
+  const previousFrameId = settings.frameId;
+  settings.customFrames = previous.filter((design) => design.id !== id);
+  if (settings.frameId === id) settings.frameId = 'evergreen';
+  if (!saveSettings()) {
+    settings.customFrames = previous;
+    settings.frameId = previousFrameId;
+    toast('This design could not be removed from browser storage.');
+    return;
+  }
+  if (editingDesignId === id) resetDesignerForm();
+  renderFrameChoices();
+  renderCustomDesigns();
+  syncSettingsUI();
+}
+
+function makeDesignId() {
+  const id = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return `custom-${id}`;
+}
+
+async function imageAsDesignLogo(file) {
+  const image = await loadImageFile(file);
+  const sourceWidth = image?.naturalWidth || image?.width;
+  const sourceHeight = image?.naturalHeight || image?.height;
+  if (!sourceWidth || !sourceHeight) throw new Error('That logo image could not be opened.');
+
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  let dataUrl = '';
+  for (let maxDimension = 480; maxDimension >= 150; maxDimension = Math.floor(maxDimension * 0.76)) {
+    const scale = Math.min(1, maxDimension / Math.max(sourceWidth, sourceHeight));
+    canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+    canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    dataUrl = canvas.toDataURL('image/webp', 0.84);
+    if (dataUrl.length <= 320_000) break;
+  }
+  if (dataUrl.length > 320_000) {
+    throw new Error('That logo is too large to save in this browser. Try a simpler or smaller image.');
+  }
+  if (!await loadLogoImage(dataUrl)) throw new Error('That logo image could not be prepared.');
+  return dataUrl;
 }
 
 function clampShots(value) {
@@ -788,12 +1124,14 @@ function syncSettingsUI() {
   $('out-gap').textContent = `${settings.gapSeconds}s`;
   $('set-mirror').checked = settings.mirrorPreview;
   $('set-autoprint').checked = settings.autoPrint;
+  el.photoServerUrl.value = settings.photoServerUrl || '';
 
   el.eventName.textContent = settings.eventName;
   document.title = settings.eventName;
 
   const layout = layoutById(settings.layoutId);
-  const frame = frameById(settings.frameId);
+  const selectedDesign = customDesignById(settings.frameId);
+  const frame = selectedDesign ? { name: selectedDesign.name } : frameById(settings.frameId);
   const caption = settings.footerText || settings.eventName;
   el.attractSub.textContent =
     `${settings.shotsPerSession} frame${settings.shotsPerSession === 1 ? '' : 's'}` +
@@ -812,26 +1150,22 @@ async function refreshCameras() {
     option.textContent = 'No cameras found';
     el.cameraSelect.appendChild(option);
     el.cameraNote.textContent =
-      'No video device is visible to the browser. Allow camera access and rescan. A Canon also needs a compatible driver to appear as a video input; this page does not speak Canon PTP or CCAPI.';
+      'No video camera is visible to this browser. Any brand can work when the operating system exposes it as a video input. For Wi-Fi cameras, use the manufacturer software or driver that provides that video input, then rescan.';
     return;
   }
 
   for (const device of cameras) {
     const option = document.createElement('option');
     option.value = device.id;
-    option.textContent = device.isCanon ? `Canon — ${device.label}` : device.label;
+    option.textContent = device.label;
     el.cameraSelect.appendChild(option);
   }
 
-  const preferred = cameras.find((device) => device.id === settings.cameraId)
-    ?? cameras.find((device) => device.isCanon)
-    ?? cameras[0];
+  const preferred = cameras.find((device) => device.id === settings.cameraId) ?? cameras[0];
   el.cameraSelect.value = preferred.id;
-
-  const canonCount = cameras.filter((device) => device.isCanon).length;
-  el.cameraNote.textContent = canonCount
-    ? `${canonCount} Canon camera${canonCount === 1 ? '' : 's'} detected as browser video device${canonCount === 1 ? '' : 's'}. Pick one above.`
-    : 'No Canon-labelled video device detected. A Canon only appears if macOS and a compatible driver expose it to this browser; quit EOS Utility if it is holding the camera.';
+  el.cameraNote.textContent =
+    `${cameras.length} camera${cameras.length === 1 ? '' : 's'} available to the browser. ` +
+    'Choose any listed brand; the device name comes from the operating system.';
 }
 
 async function openAttractPreview() {
@@ -911,6 +1245,37 @@ function bind() {
     if (event.target === el.settingsSheet) el.settingsSheet.hidden = true;
   });
 
+  [el.designName, el.designLabel, el.designPaper, el.designAccent, el.designPattern]
+    .forEach((control) => {
+      control.addEventListener('input', scheduleDesignerPreview);
+      control.addEventListener('change', scheduleDesignerPreview);
+    });
+
+  el.designSave.addEventListener('click', saveCustomDesign);
+  el.designCancel.addEventListener('click', resetDesignerForm);
+  el.designLogo.addEventListener('change', async () => {
+    const file = el.designLogo.files?.[0];
+    if (!file) return;
+    try {
+      selectedLogoData = await imageAsDesignLogo(file);
+      el.designLogoName.textContent = file.name;
+      el.designLogoClear.hidden = false;
+      setDesignerStatus('Logo added to the preview.');
+      renderDesignerPreview();
+    } catch (error) {
+      el.designLogo.value = '';
+      setDesignerStatus(error.message || 'That logo image could not be used.');
+    }
+  });
+  el.designLogoClear.addEventListener('click', () => {
+    selectedLogoData = '';
+    el.designLogo.value = '';
+    el.designLogoName.textContent = 'No logo selected';
+    el.designLogoClear.hidden = true;
+    setDesignerStatus('Logo removed.');
+    renderDesignerPreview();
+  });
+
   $('set-event').addEventListener('input', (event) => {
     settings.eventName = event.target.value.trim() || 'Photo Booth';
     saveSettings();
@@ -944,6 +1309,15 @@ function bind() {
   $('set-autoprint').addEventListener('change', (event) => {
     settings.autoPrint = event.target.checked;
     saveSettings();
+  });
+  el.photoServerUrl.addEventListener('change', (event) => {
+    const previous = settings.photoServerUrl;
+    settings.photoServerUrl = event.target.value.trim();
+    if (!saveSettings()) {
+      settings.photoServerUrl = previous;
+      event.target.value = previous;
+      toast('The photo server URL could not be saved in this browser.');
+    }
   });
   el.cameraSelect.addEventListener('change', async (event) => {
     settings.cameraId = event.target.value;
@@ -982,8 +1356,10 @@ function bind() {
 async function boot() {
   bind();
   renderFrameChoices();
+  renderCustomDesigns();
   renderLayoutChoices();
   syncSettingsUI();
+  await renderDesignerPreview();
 
   // A running Canon bridge is the best camera in the room: it is the camera
   // itself, over Wi-Fi, so it wins over the browser's video devices.
